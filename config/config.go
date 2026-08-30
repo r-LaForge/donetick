@@ -47,6 +47,7 @@ type Config struct {
 	Storage                StorageConfig       `mapstructure:"storage" yaml:"storage"`
 	SingleCircleInstance   bool                `mapstructure:"single_circle_instance" yaml:"single_circle_instance"`
 	DisablePasswordAuth    bool                `mapstructure:"disable_password_auth" yaml:"disable_password_auth"`
+	AccessControl          AccessControlConfig `mapstructure:"access_control" yaml:"access_control"`
 	Info                   Info
 }
 
@@ -54,6 +55,17 @@ type Info struct {
 	Version   string
 	Commit    string
 	BuildDate string
+}
+
+// AccessControlConfig gates who may hold or use an account on this instance.
+type AccessControlConfig struct {
+	// EmailAllowlist is a comma/space separated list of email addresses and
+	// whole domains (@example.com or *@example.com) allowed to sign up, sign
+	// in, or use an existing account. Empty means no restriction.
+	//
+	// Environment variable: DT_ACCESS_CONTROL_EMAIL_ALLOWLIST
+	// (DT_EMAIL_ALLOWLIST is accepted as a shorter alias.)
+	EmailAllowlist string `mapstructure:"email_allowlist" yaml:"email_allowlist"`
 }
 type StorageConfig struct {
 	StorageType string `mapstructure:"storage_type" yaml:"storage_type"`
@@ -326,6 +338,14 @@ func configEnvironmentOverrides(config *Config) {
 	}
 	if os.Getenv("DONETICK_LOG_DEVELOPMENT") == "true" {
 		config.Logging.Development = true
+	}
+
+	// Read the allowlist straight from the environment as well as through
+	// viper, so it works regardless of whether a config file is present.
+	if v := os.Getenv("DT_ACCESS_CONTROL_EMAIL_ALLOWLIST"); v != "" {
+		config.AccessControl.EmailAllowlist = v
+	} else if v := os.Getenv("DT_EMAIL_ALLOWLIST"); v != "" {
+		config.AccessControl.EmailAllowlist = v
 	}
 }
 func LoadConfig() *Config {

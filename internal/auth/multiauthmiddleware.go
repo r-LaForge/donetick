@@ -100,6 +100,11 @@ func authenticateAPIKey(c *gin.Context, userRepo *uRepo.UserRepository) (bool, e
 		return false, errors.New("User account is disabled")
 	}
 
+	// Email allowlist check, mirroring APITokenMiddleware.
+	if !IsUserDetailsAllowed(user) {
+		return false, errors.New("Account is not permitted on this instance")
+	}
+
 	// Set the user in context
 	c.Set(identityKey, user)
 	return true, nil

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"donetick.com/core/config"
+	auth "donetick.com/core/internal/auth"
 	cRepo "donetick.com/core/internal/circle/repo"
 	uModel "donetick.com/core/internal/user/model"
 	uRepo "donetick.com/core/internal/user/repo"
@@ -62,6 +63,11 @@ func (am *AuthMiddleware) AuthenticateConnection(c *gin.Context) (*uModel.User, 
 			return nil, 0, ErrInvalidToken
 		}
 
+		if !auth.IsUserAllowed(user) {
+			logger.Warnw("Rejected SSE ticket for user not on email allowlist", "userID", userID)
+			return nil, 0, ErrInvalidToken
+		}
+
 		return user, user.CircleID, nil
 	}
 
@@ -95,6 +101,11 @@ func (am *AuthMiddleware) AuthenticateConnection(c *gin.Context) (*uModel.User, 
 	user, err := am.userRepo.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
 		logger.Errorw("Failed to get user", "userID", userID, "error", err)
+		return nil, 0, ErrInvalidToken
+	}
+
+	if !auth.IsUserAllowed(user) {
+		logger.Warnw("Rejected realtime connection for user not on email allowlist", "userID", userID)
 		return nil, 0, ErrInvalidToken
 	}
 
