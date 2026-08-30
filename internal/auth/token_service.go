@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -128,6 +129,12 @@ func (s *TokenService) RefreshTokens(ctx context.Context, refreshToken string) (
 	userData, err := s.userRepo.GetUserByID(ctx, session.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
+
+	// Email allowlist: refresh tokens are long-lived, so an account removed
+	// from the allowlist must not be able to mint a fresh access token.
+	if !IsUserAllowed(userData) {
+		return nil, errors.New("account is not permitted on this instance")
 	}
 
 	// Convert to UserDetails

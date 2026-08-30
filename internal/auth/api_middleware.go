@@ -33,6 +33,15 @@ func APITokenMiddleware(userRepo *uRepo.UserRepository) gin.HandlerFunc {
 			return
 		}
 
+		// Email allowlist: long-lived API tokens outlive any allowlist change,
+		// so re-check the owning account on every request.
+		if !IsUserDetailsAllowed(user) {
+			logging.FromContext(c).Warnw("auth.APITokenMiddleware rejected API token for user not on email allowlist", "userID", user.ID)
+			c.JSON(http.StatusForbidden, gin.H{"error": "Account is not permitted on this instance"})
+			c.Abort()
+			return
+		}
+
 		token, err := userRepo.GetAPIToken(c.Request.Context(), apiToken)
 		if err != nil {
 			c.AbortWithStatus(http.StatusUnauthorized)
@@ -44,6 +53,7 @@ func APITokenMiddleware(userRepo *uRepo.UserRepository) gin.HandlerFunc {
 		}
 		c.Set(apiTokenContextKey, token)
 		_ = userRepo.TouchAPIToken(c.Request.Context(), token.ID)
+
 		// Set the user in context
 		c.Set(identityKey, user)
 		c.Next()

@@ -68,6 +68,15 @@ oauth2:
 # When true, disables circle join/leave endpoints and adds new OIDC users
 # to a shared household circle instead of creating personal circles.
 # single_circle_instance: false
+# Email allowlist (optional).
+# Restricts the instance to specific email addresses and/or whole domains.
+# Accepts exact addresses and domain entries (@example.com or *@example.com),
+# separated by commas, semicolons, spaces or newlines. When set, it is enforced
+# on signup, password login, Google/Apple/OIDC login, password reset, token
+# refresh, API tokens and realtime connections. Empty means no restriction.
+# Environment variable: DT_ACCESS_CONTROL_EMAIL_ALLOWLIST
+# access_control:
+#   email_allowlist: "me@example.com, @mydomain.com"
 # SSO-only mode (optional).
 # When true, all password-based auth (signup, login, reset) is rejected and
 # the login UI hides the password form.

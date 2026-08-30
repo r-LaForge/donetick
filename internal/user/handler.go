@@ -157,6 +157,14 @@ func (h *Handler) signUp(c *gin.Context) {
 		signupReq.Timezone = ""
 	}
 
+	if !auth.IsEmailAllowed(signupReq.Email) {
+		logging.FromContext(c).Warnw("account.handler.signUp rejected email not on allowlist", "email", signupReq.Email)
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "This email address is not permitted to register on this instance",
+		})
+		return
+	}
+
 	// Validate username format
 	if !utils.IsValidUsername(signupReq.Username) {
 		c.JSON(400, gin.H{
@@ -349,6 +357,14 @@ func (h *Handler) thirdPartyAuthCallback(c *gin.Context) {
 			return
 		}
 
+		if !auth.IsEmailAllowed(userinfo.Email) {
+			logger.Warnw("account.handler.thirdPartyAuthCallback (google) rejected email not on allowlist", "email", userinfo.Email)
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "This email address is not permitted on this instance",
+			})
+			return
+		}
+
 		acc, err := h.userRepo.FindByEmail(c, userinfo.Email)
 
 		if err != nil {
@@ -513,6 +529,14 @@ func (h *Handler) thirdPartyAuthCallback(c *gin.Context) {
 		logger.Infow("account.handler.thirdPartyAuthCallback (apple)", "userInfo", userInfo)
 
 		// Check if user exists
+		if !auth.IsEmailAllowed(userInfo.Email) {
+			logger.Warnw("account.handler.thirdPartyAuthCallback (apple) rejected email not on allowlist", "email", userInfo.Email)
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "This email address is not permitted on this instance",
+			})
+			return
+		}
+
 		acc, err := h.userRepo.FindByEmail(c, userInfo.Email)
 
 		if err != nil {
@@ -690,6 +714,14 @@ func (h *Handler) thirdPartyAuthCallback(c *gin.Context) {
 		claims, err := h.identityProvider.GetUserInfo(c, token)
 		if err != nil {
 			logger.Error("account.handler.thirdPartyAuthCallback (oauth2) failed to get claims", "err", err)
+		}
+
+		if !auth.IsEmailAllowed(claims.Email) {
+			logger.Warnw("account.handler.thirdPartyAuthCallback (oauth2) rejected email not on allowlist", "email", claims.Email)
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "This email address is not permitted on this instance",
+			})
+			return
 		}
 
 		acc, err := h.userRepo.FindByEmail(c, claims.Email)
@@ -874,6 +906,12 @@ func (h *Handler) resetPassword(c *gin.Context) {
 		})
 		return
 	}
+	if !auth.IsEmailAllowed(req.Email) {
+		log.Warnw("account.handler.resetPassword rejected email not on allowlist", "email", req.Email)
+		// Mirror the not-found response so the allowlist can't be probed.
+		c.JSON(http.StatusOK, gin.H{})
+		return
+	}
 	user, err := h.userRepo.FindByEmail(c, req.Email)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{})
@@ -929,6 +967,14 @@ func (h *Handler) updateUserPassword(c *gin.Context) {
 		logger.Errorw("account.handler.verify failed to decode email and code", "err", err)
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid code",
+		})
+		return
+	}
+
+	if !auth.IsEmailAllowed(email) {
+		logger.Warnw("account.handler.updateUserPassword rejected email not on allowlist", "email", email)
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "This email address is not permitted on this instance",
 		})
 		return
 
@@ -1755,6 +1801,11 @@ func (h *Handler) createChildUser(c *gin.Context) {
 	currentUser, ok := auth.CurrentUser(c)
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		return
+	}
+
+	if !auth.IsUserDetailsAllowed(currentUser) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Account is not permitted on this instance"})
 		return
 	}
 

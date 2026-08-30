@@ -80,6 +80,13 @@ func main() {
 		cfg.Logging.Encoding,
 		cfg.Logging.Development,
 	)
+
+	// Install the email allowlist before anything can serve a request. It is a
+	// process-wide value because the check runs inside middleware whose
+	// signatures are fixed by their gin/fx call sites.
+	if al := auth.InitEmailAllowlist(cfg); al.Enabled() {
+		log.Printf("--Email allowlist enabled with %d entr(ies); only listed addresses may sign up or sign in\n", al.Entries())
+	}
 	app := fx.New(
 		// Startup runs DB migrations synchronously in an OnStart hook. On large
 		// datasets the backfill migrations take well over fx's 15s default,

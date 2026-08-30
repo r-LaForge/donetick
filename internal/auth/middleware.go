@@ -63,6 +63,13 @@ func NewAuthMiddleware(cfg *config.Config, userRepo *uRepo.UserRepository, mfaSe
 			if err != nil {
 				return nil
 			}
+			// Email allowlist: a token stays valid until it expires, so an
+			// account dropped from the allowlist has to be rejected here on
+			// every request rather than only at login.
+			if !IsUserDetailsAllowed(user) {
+				logging.FromContext(c).Warnw("middleware.jwt.IdentityHandler rejected user not on email allowlist", "username", username)
+				return nil
+			}
 			return user
 		},
 		Authenticator: func(c *gin.Context) (interface{}, error) {
@@ -77,6 +84,10 @@ func NewAuthMiddleware(cfg *config.Config, userRepo *uRepo.UserRepository, mfaSe
 				// ctx := cache.WithCacheSkip(c.Request.Context(), true)
 				user, err := userRepo.GetUserByUsername(c.Request.Context(), req.Username)
 				if err != nil || user.Disabled {
+					return nil, jwt.ErrFailedAuthentication
+				}
+				if !IsUserDetailsAllowed(user) {
+					logging.FromContext(c).Warnw("middleware.jwt.Authenticator rejected login for user not on email allowlist", "username", req.Username)
 					return nil, jwt.ErrFailedAuthentication
 				}
 				err = Matches(user.Password, req.Password)
@@ -137,6 +148,11 @@ func NewAuthMiddleware(cfg *config.Config, userRepo *uRepo.UserRepository, mfaSe
 				v := c.Value("user_account")
 				authObject = v.(*uModel.UserDetails)
 
+				if !IsUserDetailsAllowed(authObject) {
+					logging.FromContext(c).Warnw("middleware.jwt.Authenticator rejected third-party login for user not on email allowlist")
+					return nil, jwt.ErrFailedAuthentication
+				}
+
 				return authObject, nil
 
 			default:
@@ -146,8 +162,8 @@ func NewAuthMiddleware(cfg *config.Config, userRepo *uRepo.UserRepository, mfaSe
 
 		Authorizator: func(data interface{}, c *gin.Context) bool {
 
-			if _, ok := data.(*uModel.UserDetails); ok {
-				return true
+			if user, ok := data.(*uModel.UserDetails); ok {
+				return IsUserDetailsAllowed(user)
 			}
 			return false
 		},
